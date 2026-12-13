@@ -13,6 +13,74 @@
     </div>
 </div>
 
+<!-- Monthly summary: bought vs paid, per supplier -->
+<div class="card mb-4">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <strong><i class="bi bi-calendar3"></i> Monthly summary — bought vs paid</strong>
+        <form method="GET" class="d-flex gap-2 align-items-center">
+            <select name="supplier_id" class="form-select form-select-sm" style="min-width:220px" onchange="this.form.submit()">
+                <option value="">All suppliers</option>
+                {% for s in suppliers %}
+                <option value="{{ s.supplier_id }}" {{ 'selected' if supplier_id == s.supplier_id|string }}>{{ s.name }}</option>
+                {% endfor %}
+            </select>
+            {% if supplier_id or month %}
+            <a href="{{ url_for('purchases_list') }}" class="btn btn-sm btn-outline-secondary">Clear</a>
+            {% endif %}
+        </form>
+    </div>
+    {% if monthly %}
+    <div class="table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead class="table-dark">
+                <tr>
+                    <th>Month{% if selected_supplier %} — {{ selected_supplier.name }}{% else %} — all suppliers{% endif %}</th>
+                    <th class="text-end">Bought ({{ currency }})</th>
+                    <th class="text-end">Paid ({{ currency }})</th>
+                    <th class="text-end">Bought − Paid</th>
+                    <th class="text-end">Owed at month end</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for m in monthly %}
+                <tr class="{{ 'table-active' if month == m.month }}">
+                    <td>
+                        <a href="{{ url_for('purchases_list', supplier_id=supplier_id or None, month=m.month) }}">{{ m.label }}</a>
+                    </td>
+                    <td class="text-end">{{ "{:,.2f}".format(m.bought) }}</td>
+                    <td class="text-end text-success">{{ "{:,.2f}".format(m.paid) }}</td>
+                    <td class="text-end {{ 'text-danger' if m.change > 0 else 'text-success' if m.change < 0 }}">{{ "{:,.2f}".format(m.change) }}</td>
+                    <td class="text-end fw-bold">{{ "{:,.2f}".format(m.owed) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light">
+                <tr class="fw-bold">
+                    <td>All months</td>
+                    <td class="text-end">{{ "{:,.2f}".format(monthly_totals.bought) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(monthly_totals.paid) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(monthly_totals.owed) }}</td>
+                    <td class="text-end">{{ "{:,.2f}".format(monthly_totals.owed) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+    <div class="card-footer small text-muted">
+        <strong>Paid</strong> = money given to the supplier: paid at purchase time (cash/bank) plus later payments.
+        <strong>Owed</strong> is the running balance still payable. Click a month to list its invoices below.
+    </div>
+    {% else %}
+    <div class="card-body text-muted">No purchases or payments recorded{% if selected_supplier %} for {{ selected_supplier.name }}{% endif %} yet.</div>
+    {% endif %}
+</div>
+
+{% if month or supplier_id %}
+<div class="alert alert-secondary py-2 small d-flex justify-content-between align-items-center">
+    <span>Showing invoices{% if selected_supplier %} from <strong>{{ selected_supplier.name }}</strong>{% endif %}{% if month %} in <strong>{{ month }}</strong>{% endif %}.</span>
+    <a href="{{ url_for('purchases_list') }}">Show all</a>
+</div>
+{% endif %}
+
 {% if purchases %}
 <div class="mb-3">
     <input type="text" class="form-control" id="purchasesSearch"
@@ -61,6 +129,8 @@
     </div>
 </div>
 {% else %}
-<div class="alert alert-info">No purchase invoices yet. <a href="{{ url_for('purchase_create') }}">Create your first purchase.</a></div>
+<div class="alert alert-info">
+    {% if month or supplier_id %}No purchase invoices match this filter.{% else %}No purchase invoices yet. <a href="{{ url_for('purchase_create') }}">Create your first purchase.</a>{% endif %}
+</div>
 {% endif %}
 {% endblock %}

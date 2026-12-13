@@ -1695,14 +1695,72 @@ def supplier_pay(supplier_id):
 
 # ── Purchase Invoices ─────────────────────────────────────────────────
 
+def _month_key(dt):
+    """'YYYY-MM' for a date/datetime/ISO string, or None."""
+    if dt is None or dt == "":
+        return None
+    if isinstance(dt, str):
+        return dt[:7]
+    return dt.strftime("%Y-%m")
+
+
+def _supplier_monthly_summary(supplier_id=None):
+    """Per month: bought (purchase invoices) and paid (money given to the
+    supplier(s)), plus the running amount still owed at month end. Built from
+    the supplier ledger, so payments made at purchase time and later payments
+    are both counted and the closing balance matches the supplier balance.
+    Returns rows newest month first."""
+    by_month = {}
+    for e in excel_db.get_supplier_ledger_entries(supplier_id):
+        key = _month_key(e.get("created_at"))
+        if not key:
+            continue
+        m = by_month.setdefault(key, {"month": key, "bought": 0.0, "paid": 0.0})
+        amount = float(e.get("amount") or 0)
+        if e.get("type") == "debit":
+            m["bought"] += amount
+        elif e.get("type") == "credit":
+            m["paid"] += amount
+    rows, owed = [], 0.0
+    for key in sorted(by_month):
+        m = by_month[key]
+        m["bought"], m["paid"] = round(m["bought"], 2), round(m["paid"], 2)
+        m["change"] = round(m["bought"] - m["paid"], 2)
+        owed = round(owed + m["change"], 2)
+        m["owed"] = owed
+        m["label"] = date(int(key[:4]), int(key[5:7]), 1).strftime("%B %Y")
+        rows.append(m)
+    rows.reverse()
+    return rows
+
+
 @app.route("/purchases")
 @login_required
 def purchases_list():
+    supplier_id = request.args.get("supplier_id", "").strip()
+    month = request.args.get("month", "").strip()  # 'YYYY-MM'
+    sid = int(supplier_id) if supplier_id.isdigit() else None
+    if sid is None:
+        supplier_id = ""
     purchases = excel_db.get_all_purchase_invoices()
+    if sid is not None:
+        purchases = [p for p in purchases if p.get("supplier_id") not in (None, "") and int(p["supplier_id"]) == sid]
+    if month:
+        purchases = [p for p in purchases if _month_key(p.get("created_at")) == month]
     smap = excel_db.supplier_lookup()
     for p in purchases:
         p["supplier"] = smap.get(int(p["supplier_id"])) if p.get("supplier_id") else None
-    return render_template("purchases.html", purchases=purchases)
+    monthly = _supplier_monthly_summary(sid)
+    monthly_totals = {
+        "bought": round(sum(m["bought"] for m in monthly), 2),
+        "paid": round(sum(m["paid"] for m in monthly), 2),
+    }
+    monthly_totals["owed"] = round(monthly_totals["bought"] - monthly_totals["paid"], 2)
+    return render_template("purchases.html", purchases=purchases,
+                           suppliers=excel_db.get_all_suppliers(),
+                           supplier_id=supplier_id, month=month,
+                           monthly=monthly, monthly_totals=monthly_totals,
+                           selected_supplier=smap.get(sid) if sid is not None else None)
 
 
 @app.route("/purchases/product-search")
