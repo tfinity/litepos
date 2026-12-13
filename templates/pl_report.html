@@ -75,6 +75,86 @@
     </div>
 </div>
 
+{% if report_type == 'overall' %}
+<!-- Expenses and net profit -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-danger">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Expenses</h6>
+                <p class="fs-4 fw-bold text-danger mb-0">{{ currency }} {{ "{:,.2f}".format(total_expenses) }}</p>
+                <div class="form-text mb-0">Rent, salaries, utilities etc. (<a href="{{ url_for('expenses') }}">Expenses</a>)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card {{ 'border-success' if net_profit >= 0 else 'border-danger' }}">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Net Profit</h6>
+                <p class="fs-4 fw-bold {{ 'text-success' if net_profit >= 0 else 'text-danger' }} mb-0">
+                    {{ currency }} {{ "{:,.2f}".format(net_profit) }}
+                </p>
+                <div class="form-text mb-0">Gross profit − expenses</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Net Margin</h6>
+                <p class="fs-4 fw-bold mb-0">
+                    {% if totals.revenue > 0 %}{{ "{:.1f}".format(net_profit / totals.revenue * 100) }}%{% else %}—{% endif %}
+                </p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card {{ 'border-success' if cash_net_profit >= 0 else 'border-danger' }}">
+            <div class="card-body">
+                <h6 class="text-muted mb-1">Net Profit — paid sales only</h6>
+                <p class="fs-4 fw-bold {{ 'text-success' if cash_net_profit >= 0 else 'text-danger' }} mb-0">
+                    {{ currency }} {{ "{:,.2f}".format(cash_net_profit) }}
+                </p>
+                <div class="form-text mb-0">Leaves out credit sales not yet collected</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% if expense_rows %}
+<div class="card mb-4">
+    <div class="card-header"><strong>Expenses by category</strong></div>
+    <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+            <tbody>
+                <tr>
+                    <td>Gross profit</td>
+                    <td class="text-end fw-bold">{{ "{:,.2f}".format(totals.profit) }}</td>
+                </tr>
+                {% for name, amount in expense_rows %}
+                <tr>
+                    <td class="ps-4 text-muted">less {{ name }}</td>
+                    <td class="text-end text-danger">− {{ "{:,.2f}".format(amount) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot class="table-light">
+                <tr class="fw-bold">
+                    <td>Net profit</td>
+                    <td class="text-end {{ 'text-success' if net_profit >= 0 else 'text-danger' }}">{{ "{:,.2f}".format(net_profit) }}</td>
+                </tr>
+            </tfoot>
+        </table>
+    </div>
+</div>
+{% endif %}
+{% elif supplier %}
+<div class="alert alert-secondary py-2 small">
+    <i class="bi bi-info-circle"></i>
+    Gross profit only: expenses belong to the whole business, so net profit is shown on the report with <strong>All Suppliers</strong>.
+</div>
+{% endif %}
+
 {% if report_type == 'overall' and totals.paid is defined %}
 <!-- Paid vs Credit split -->
 <div class="card mb-4">

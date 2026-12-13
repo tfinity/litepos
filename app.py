@@ -1824,6 +1824,17 @@ def supplier_ledger_entry_edit(supplier_id, entry_id):
 
 # ── P&L Report ────────────────────────────────────────────────────────
 
+def _expense_summary(start_date, end_date):
+    """Operating expenses in the period from the ledger, grouped by category.
+    Returns (rows sorted largest first as [(name, amount)], total)."""
+    by_cat = {}
+    for e in excel_db.get_expense_entries(start_date, end_date):
+        name = e["category"]["name"] if e["category"] else "Uncategorised"
+        by_cat[name] = round(by_cat.get(name, 0.0) + e["amount"], 2)
+    rows = sorted(by_cat.items(), key=lambda x: x[1], reverse=True)
+    return rows, round(sum(by_cat.values()), 2)
+
+
 @app.route("/pl-report")
 @login_required
 def pl_report():
@@ -1842,6 +1853,7 @@ def pl_report():
     suppliers = excel_db.get_all_suppliers()
 
     credit_outstanding = 0.0
+    expense_rows, total_expenses, net_profit, cash_net_profit = [], 0.0, None, None
     if supplier_id:
         supplier = excel_db.get_supplier(int(supplier_id))
         rows, totals = excel_db.get_supplier_sales_pl(int(supplier_id), start_date, end_date)
@@ -1852,6 +1864,12 @@ def pl_report():
         report_type = "overall"
         balances = excel_db.get_all_credit_balances()
         credit_outstanding = round(sum(b["balance"] for b in balances if b["balance"] > 0), 2)
+        # Expenses belong to the whole business, not a supplier, so net profit
+        # is only shown on the overall report.
+        expense_rows, total_expenses = _expense_summary(start_date, end_date)
+        net_profit = round(totals["profit"] - total_expenses, 2)
+        paid_profit = (totals.get("paid") or {}).get("profit", 0.0)
+        cash_net_profit = round(paid_profit - total_expenses, 2)
 
     return render_template("pl_report.html",
                            rows=rows,
@@ -1862,7 +1880,11 @@ def pl_report():
                            start_date=start_date,
                            end_date=end_date,
                            report_type=report_type,
-                           credit_outstanding=credit_outstanding)
+                           credit_outstanding=credit_outstanding,
+                           expense_rows=expense_rows,
+                           total_expenses=total_expenses,
+                           net_profit=net_profit,
+                           cash_net_profit=cash_net_profit)
 
 
 # ── Accounting: Expenses ─────────────────────────────────────────────
@@ -2294,13 +2316,7 @@ def income_statement():
     credit = sales_totals.get("credit", {"revenue": 0, "cogs": 0, "profit": 0})
 
     # Operating expenses from the ledger, grouped by category
-    exp_entries = excel_db.get_expense_entries(start_date, end_date)
-    by_cat = {}
-    for e in exp_entries:
-        name = e["category"]["name"] if e["category"] else "Uncategorised"
-        by_cat[name] = round(by_cat.get(name, 0.0) + e["amount"], 2)
-    expense_rows = sorted(by_cat.items(), key=lambda x: x[1], reverse=True)
-    total_expenses = round(sum(by_cat.values()), 2)
+    expense_rows, total_expenses = _expense_summary(start_date, end_date)
 
     net_profit = round(gross_profit - total_expenses, 2)
 
