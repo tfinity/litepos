@@ -22,7 +22,7 @@
                 <select name="supplier_id" class="form-select">
                     <option value="">All Suppliers</option>
                     {% for s in suppliers %}
-                    <option value="{{ s.id }}" {{ 'selected' if supplier_id == s.id|string }}>{{ s.name }}</option>
+                    <option value="{{ s.supplier_id }}" {{ 'selected' if supplier_id == s.supplier_id|string }}>{{ s.name }}</option>
                     {% endfor %}
                 </select>
             </div>
